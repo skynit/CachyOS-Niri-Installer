@@ -32,6 +32,8 @@ printf '%s\n' "${AUR_PACKAGES[@]}" | wc -l                       # 14
 QQ、微信、Upscaler、CC Switch、ProtonPlus、Gearlever、Codex Desktop、Clash Verge Rev、Obsidian、
 雾凇拼音、Waypaper、`nirius`、Waycorner 和 Woomer。
 
+Clash Verge Rev 默认安装预编译的 `clash-verge-rev-bin`。系统上已有源码构建版时直接沿用。
+
 `niri-sidebar` 不走 AUR：安装器下载固定版本 `v0.4.0` 并校验 SHA-256 后安装。
 
 ## DMS 功能包

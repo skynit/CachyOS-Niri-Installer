@@ -43,6 +43,26 @@ run_sync() {
     HOME="$home" CACHYOS_DMS_COLORS_FILE="$colors" "$SYNC" "$@"
 }
 
+cache="$home/custom-cache"
+mkdir -p "$cache"/{dms,DankMaterialShell}
+printf '{"mode":"dark"}\n' > "$cache/DankMaterialShell/dms-colors.json"
+printf '{"mode":"light"}\n' > "$cache/dms/dms-colors.json"
+printf '{}\n' > "$home/.claude/settings.json"
+run_with_dms_version() (
+    test_dms_version="$1"
+    export test_dms_version
+    dms() { printf 'dms v%s\n' "$test_dms_version"; }
+    export -f dms
+    HOME="$home" XDG_CACHE_HOME="$cache" "$SYNC" --quiet
+)
+run_with_dms_version 2.1.2
+assert_equal light "$(jq -r '.base' "$home/.claude/themes/cachyos.json")" '优先读取 DMS 2 的配色文件'
+run_with_dms_version 1.6.2
+assert_equal dark "$(jq -r '.base' "$home/.claude/themes/cachyos.json")" 'DMS 1 优先读取自己的配色文件'
+rm -- "$cache/dms/dms-colors.json"
+run_with_dms_version 2.1.2
+assert_equal dark "$(jq -r '.base' "$home/.claude/themes/cachyos.json")" '新版配色尚未生成时读取旧版缓存'
+
 # 已有的 settings.json 里放一个无关键，用来验证"只改一个键"。
 printf '%s\n' '{"model": "opus", "env": {"FOO": "bar"}}' > "$home/.claude/settings.json"
 

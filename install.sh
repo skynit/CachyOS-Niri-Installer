@@ -26,6 +26,8 @@ source "$SCRIPT_DIR/packages.sh"
 source "$SCRIPT_DIR/assets/lib/agent.sh"
 # shellcheck source=assets/lib/dms-plugins.sh
 source "$SCRIPT_DIR/assets/lib/dms-plugins.sh"
+# shellcheck source=assets/lib/dms-settings.sh
+source "$SCRIPT_DIR/assets/lib/dms-settings.sh"
 
 # 终端界面：零依赖（不引入 gum/dialog），在真终端里画框、上色、显示进度；
 # 只要输出不是终端（管道、重定向到日志、CI）就自动退化成纯文本——verify.sh 与 tests/
@@ -441,6 +443,10 @@ install_aur_packages() {
     local package_name
     info "installing AUR desktop packages"
     for package_name in "${AUR_PACKAGES[@]}"; do
+        if [[ "$package_name" == clash-verge-rev-bin ]] && pacman -Qq clash-verge-rev >/dev/null 2>&1; then
+            tui_skip "已安装 Clash Verge Rev"
+            continue
+        fi
         run_optional "AUR: $package_name" paru -S --needed --noconfirm -- "$package_name"
     done
 }
@@ -724,31 +730,33 @@ sync_ai_configs() {
 }
 
 configure_dms_settings() {
-    local settings_dir="$HOME/.config/DankMaterialShell"
-    local settings_file="$settings_dir/settings.json"
-    local defaults_file="$SCRIPT_DIR/assets/dms/desktop-settings.json"
-    local temporary_file
+    local settings_dir settings_file legacy_dir="$HOME/.config/DankMaterialShell"
+    local input=/dev/null temporary_file
+    settings_dir="$(dms_config_dir)"
+    settings_file="$settings_dir/settings.json"
 
     run sudo install -o root -g root -m 0644 "$SCRIPT_DIR/assets/dms/dankshell-u2f" /etc/pam.d/dankshell-u2f
 
     if [[ "$DRY_RUN" == true ]]; then
-        print_command jq --slurp '.[0] * .[1]' "$settings_file" "$defaults_file"
-        print_command install -m 0600 merged-desktop-settings.json "$settings_file"
+        print_command dms_merge_desktop_settings "$SCRIPT_DIR" "$settings_file"
+        print_command mv -f merged-desktop-settings.json "$settings_file"
         print_command dms auth resolve-lock --quiet
         return 0
     fi
 
     install -d -m 0700 "$settings_dir"
+    # 其余插件和设置工具使用旧目录名。上游只在有旧目录可迁移时创建这个链接。
+    if [[ "$settings_dir" != "$legacy_dir" && ! -e "$legacy_dir" && ! -L "$legacy_dir" ]]; then
+        ln -s -- "$settings_dir" "$legacy_dir"
+    fi
     if [[ -s "$settings_file" ]]; then
-        temporary_file="$(mktemp)"
-        if ! jq --slurp '.[0] * .[1]' "$settings_file" "$defaults_file" > "$temporary_file"; then
-            rm -f -- "$temporary_file"
-            die "could not merge DMS desktop settings"
-        fi
-        install -m 0600 "$temporary_file" "$settings_file"
+        input="$settings_file"
+    fi
+    temporary_file="$(mktemp "$settings_dir/.settings.XXXXXX")"
+    if ! dms_merge_desktop_settings "$SCRIPT_DIR" "$input" > "$temporary_file" ||
+       ! mv -f -- "$temporary_file" "$settings_file"; then
         rm -f -- "$temporary_file"
-    else
-        install -m 0600 "$defaults_file" "$settings_file"
+        die "could not merge DMS desktop settings"
     fi
 
     dms auth resolve-lock --quiet
@@ -1079,7 +1087,7 @@ post_install() {
         print_command systemctl --user restart cachyos-oom-watch.service
         print_command systemctl --user restart dms.service
         print_command systemctl --user enable cachyos-agent-theme.path
-        print_command systemctl --user start cachyos-agent-theme.path
+        print_command systemctl --user restart cachyos-agent-theme.path
         print_command cachyos-agent-theme-sync --quiet
         print_command systemctl --user enable --now cachyos-agent-usage.timer
         print_command cachyos-agent-usage-update --force
@@ -1178,7 +1186,7 @@ post_install() {
         warn "could not enable cachyos-agent-theme.path; run this after logging in:"
         warn "  systemctl --user enable --now cachyos-agent-theme.path"
     fi
-    if ! systemctl --user start cachyos-agent-theme.path; then
+    if ! systemctl --user restart cachyos-agent-theme.path; then
         warn "could not start cachyos-agent-theme.path"
     fi
     if ! cachyos-agent-theme-sync --quiet; then

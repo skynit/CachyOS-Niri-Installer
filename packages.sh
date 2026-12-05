@@ -134,7 +134,7 @@ readonly -a AUR_PACKAGES=(
     codex-desktop-git
     protonplus
     gearlever
-    clash-verge-rev
+    clash-verge-rev-bin
     obsidian-bin
     rime-ice-git
     waypaper

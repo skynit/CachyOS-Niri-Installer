@@ -56,6 +56,42 @@ assert_file() {
     fi
 }
 
+if [[ ${1:-} == --desktop-settings-only ]]; then
+    source "$PROJECT_DIR/assets/lib/dms-settings.sh"
+    dms() { printf 'dms v%s\n' "$test_dms_version"; }
+    fixture="$WORK_DIR/settings.json"
+    printf '%s\n' '{"barConfigs":[{"name":"my bar"}]}' > "$fixture"
+    test_dms_version=2.1.2
+    XDG_CONFIG_HOME="$WORK_DIR/config"
+    mkdir -p "$XDG_CONFIG_HOME"/{dms,DankMaterialShell}
+    assert_equal "$XDG_CONFIG_HOME/dms" "$(dms_config_dir)" 'DMS 2 优先使用原生配置目录'
+    dms_merge_desktop_settings "$PROJECT_DIR" "$fixture" > "$WORK_DIR/merged.json"
+    jq -e '
+        .radiusMode == "fixed" and .fixedRadius == 16
+        and (has("cornerRadius") or has("niriOutputSettings") or has("lockScreenShowTime") | not)
+        and any(.lockScreenWidgetInstances[]; .id == "lock_date" and .enabled)
+        and any(.lockScreenWidgetInstances[]; .id == "lock_notifications" and .config.mode == 1)
+        and .barConfigs[0].name == "my bar"
+    ' "$WORK_DIR/merged.json" >/dev/null
+    pass 'DMS 2 使用原生圆角和锁屏字段，保留状态栏'
+    jq '.lockScreenWidgetInstances = [{"id":"custom_auth","widgetType":"lockAuth","enabled":true}] |
+        .niriOutputSettings = {"DP-1":{"scale":2}} |
+        .matugenScheme = "scheme-vibrant" | .radiusMode = "scale"' "$WORK_DIR/merged.json" > "$fixture"
+    dms_merge_desktop_settings "$PROJECT_DIR" "$fixture" > "$WORK_DIR/merged.json"
+    assert_equal 'custom_auth' "$(jq -r '.lockScreenWidgetInstances[0].id' "$WORK_DIR/merged.json")" '保留用户已有的锁屏布局'
+    assert_equal 2 "$(jq -r '.niriOutputSettings["DP-1"].scale' "$WORK_DIR/merged.json")" '保留供上游迁移的显示器设置'
+    assert_equal 'scheme-vibrant scale' "$(jq -r '[.matugenScheme, .radiusMode] | join(" ")' "$WORK_DIR/merged.json")" '保留用户已经修改的配色和圆角模式'
+    jq '.lockScreenWidgetInstances = [{"id":"invalid"}]' "$WORK_DIR/merged.json" > "$fixture"
+    dms_merge_desktop_settings "$PROJECT_DIR" "$fixture" > "$WORK_DIR/merged.json"
+    jq -e 'any(.lockScreenWidgetInstances[]; .widgetType == "lockAuth" and .enabled)' "$WORK_DIR/merged.json" >/dev/null
+    pass '锁屏布局缺少认证控件时补齐默认布局'
+    test_dms_version=1.6.2
+    dms_merge_desktop_settings "$PROJECT_DIR" /dev/null > "$WORK_DIR/merged.json"
+    jq -e '.cornerRadius == 16 and .lockScreenShowTime and (has("lockScreenWidgetInstances") | not)' "$WORK_DIR/merged.json" >/dev/null
+    pass '旧版 DMS 仍使用原格式'
+    exit 0
+fi
+
 # 只验证下载入口和随包缓存，不执行整套安装彩排。
 if [[ ${1:-} == --downloads-only ]]; then
     python3 - "$PROJECT_DIR" "$WORK_DIR" <<'PY'
@@ -288,6 +324,9 @@ case "$name" in
     dms) [[ "\$1" == "--version" ]] && echo "1.6.2" ;;
     niri) [[ "\$1" == "--version" ]] && echo "niri 26.04" ;;
 esac
+if [[ "$name" == pacman && "\$*" == '-Qq clash-verge-rev' ]]; then
+    exit 1
+fi
 if [[ "$name" == pacman && "\$1" == -S ]]; then
     if [[ \${CACHYOS_TEST_CORE_FAIL:-false} == true && " \$* " == *' git jq python kitty ly '* ]]; then
         exit 1

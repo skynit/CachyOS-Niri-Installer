@@ -9,6 +9,8 @@ readonly SCRIPT_DIR
 source "$SCRIPT_DIR/packages.sh"
 # shellcheck source=hardware.sh
 source "$SCRIPT_DIR/hardware.sh"
+# shellcheck source=assets/lib/dms-settings.sh
+source "$SCRIPT_DIR/assets/lib/dms-settings.sh"
 
 PASS_COUNT=0
 WARN_COUNT=0
@@ -195,6 +197,9 @@ check_applications() {
     )
 
     for package_name in "${packages[@]}"; do
+        if [[ "$package_name" == clash-verge-rev-bin ]] && pacman -Qq clash-verge-rev >/dev/null 2>&1; then
+            package_name=clash-verge-rev
+        fi
         check_package "$package_name"
     done
 
@@ -730,15 +735,16 @@ check_agent_theme_sync() {
 
 check_lock_screen() {
     local command_name
-    local settings_file="$HOME/.config/DankMaterialShell/settings.json"
-    local defaults_file="$SCRIPT_DIR/assets/dms/desktop-settings.json"
+    local settings_file
+    settings_file="$(dms_config_dir)/settings.json"
 
     for command_name in fprintd-enroll fprintd-list pamu2fcfg cachyos-dms-setting cachyos-enroll-fingerprint cachyos-register-security-key cachyos-lock-doctor; do
         check_command "$command_name"
     done
 
-    if [[ -s "$settings_file" ]] && jq --exit-status --slurp \
-        '((.[0] * .[1]) == .[0])' "$settings_file" "$defaults_file" >/dev/null 2>&1; then
+    if [[ -s "$settings_file" ]] &&
+       dms_merge_desktop_settings "$SCRIPT_DIR" "$settings_file" |
+           jq -e --slurpfile current "$settings_file" '. == $current[0]' >/dev/null; then
         pass "managed DMS desktop settings are configured"
     else
         fail "managed DMS desktop settings are missing or incomplete"
