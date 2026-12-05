@@ -12,6 +12,7 @@ for command_name in curl tar sha256sum; do
 done
 
 setup_dir="$(mktemp -d "${TMPDIR:-/tmp}/cachyos-niri-setup.XXXXXX")"
+[[ $setup_dir == /* ]] || setup_dir="$PWD/$setup_dir"
 trap 'rm -rf -- "$setup_dir"' EXIT
 
 download_base="${CACHYOS_DOWNLOAD_BASE:-http://47.119.120.17/cachyos}"
@@ -41,5 +42,20 @@ tar -xzf "$setup_dir/$archive_name" --strip-components=1 -C "$setup_dir"
     exit 1
 }
 
+retry_install() {
+    local install_status="$1"
+    shift
+    trap - EXIT
+    {
+        printf '安装器退出（状态码 %s），安装包保留在 %s。\n' "$install_status" "$setup_dir"
+        printf '处理报错后，可在 Bash 中执行以下命令重试：\n'
+        printf '  (cd -- %q && bash' "$PWD"
+        printf ' %q' "$setup_dir/install.sh" "$@"
+        printf ')\n'
+    } >&2 || true
+    exit "$install_status"
+}
+
 printf '正在启动安装器…\n'
-bash "$setup_dir/install.sh" "$@"
+trap 'retry_install 130 "$@"' INT
+bash "$setup_dir/install.sh" "$@" || retry_install "$?" "$@"
