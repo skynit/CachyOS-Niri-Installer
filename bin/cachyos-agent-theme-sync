@@ -7,12 +7,11 @@
 # 从里面提取 schema 只会拿到 minified JS 的噪声。宁可少做，也不写一份"看起来对、
 # 实际不生效"的主题文件（那正是本项目审核里反复出现的问题）。
 #
-# 数据源：DMS 生成的 ~/.cache/DankMaterialShell/dms-colors.json，里面直接带 mode 字段。
+# 数据源：DMS 生成的 dms-colors.json，里面直接带 mode 字段。
 
 set -Eeuo pipefail
 
 readonly SCRIPT_NAME="${0##*/}"
-readonly COLORS_FILE_DEFAULT="$HOME/.cache/DankMaterialShell/dms-colors.json"
 
 readonly THEME_NAME="cachyos"
 
@@ -51,7 +50,14 @@ say() {
 SELF_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly SELF_DIR
 
-colors_file="${CACHYOS_DMS_COLORS_FILE:-$COLORS_FILE_DEFAULT}"
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}"
+colors_file="$cache_dir/dms/dms-colors.json"
+legacy_colors="$cache_dir/DankMaterialShell/dms-colors.json"
+if [[ -s "$legacy_colors" ]] &&
+   { [[ ! -s "$colors_file" ]] || [[ $(dms version 2>/dev/null) =~ ^dms[[:space:]]+v1\. ]]; }; then
+    colors_file="$legacy_colors"
+fi
+colors_file="${CACHYOS_DMS_COLORS_FILE:-$colors_file}"
 
 if [[ ! -s "$colors_file" ]]; then
     printf '%s: 找不到 DMS 配色文件（%s）。先让 DMS 生成配色。\n' "$SCRIPT_NAME" "$colors_file" >&2

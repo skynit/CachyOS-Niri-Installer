@@ -310,7 +310,7 @@ jq '.source' /opt/codex-desktop/.codex-linux/build-info.json
 | `~/.claude/projects/**`（Claude Code 会话 JSONL） | 用量统计 |
 | `~/.codex/sessions/**`（Codex 会话） | 用量统计 |
 | `~/.dsh/sessions/**`（zstd 压缩的会话日志） | 用量统计 |
-| `~/.cache/DankMaterialShell/dms-colors.json` | 主题同步 |
+| `~/.cache/dms/dms-colors.json`（旧版为 `~/.cache/DankMaterialShell/dms-colors.json`） | 主题同步 |
 | `~/.codex/auth.json`（只用于更新 provider 认证块） | 配置镜像 |
 | `systemd-coredump` 的记录 | 崩溃诊断 |
 | 内核 `oom-kill`、systemd-oomd 日志与 PSI 内存压力 | OOM 诊断 |

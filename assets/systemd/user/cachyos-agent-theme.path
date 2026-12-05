@@ -4,7 +4,8 @@ After=dms.service
 
 [Path]
 # DMS 每次换壁纸或主题都会重写这个文件；PathChanged 在它变化时触发同步。
-PathChanged=%h/.cache/DankMaterialShell/dms-colors.json
+PathChanged=%C/dms/dms-colors.json
+PathChanged=%C/DankMaterialShell/dms-colors.json
 
 [Install]
 WantedBy=niri.service
