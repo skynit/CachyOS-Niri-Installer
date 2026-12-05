@@ -75,10 +75,12 @@ if [[ ${1:-} == --desktop-settings-only ]]; then
     ' "$WORK_DIR/merged.json" >/dev/null
     pass 'DMS 2 使用原生圆角和锁屏字段，保留状态栏'
     jq '.lockScreenWidgetInstances = [{"id":"custom_auth","widgetType":"lockAuth","enabled":true}] |
-        .niriOutputSettings = {"DP-1":{"scale":2}}' "$WORK_DIR/merged.json" > "$fixture"
+        .niriOutputSettings = {"DP-1":{"scale":2}} |
+        .matugenScheme = "scheme-vibrant" | .radiusMode = "scale"' "$WORK_DIR/merged.json" > "$fixture"
     dms_merge_desktop_settings "$PROJECT_DIR" "$fixture" > "$WORK_DIR/merged.json"
     assert_equal 'custom_auth' "$(jq -r '.lockScreenWidgetInstances[0].id' "$WORK_DIR/merged.json")" '保留用户已有的锁屏布局'
     assert_equal 2 "$(jq -r '.niriOutputSettings["DP-1"].scale' "$WORK_DIR/merged.json")" '保留供上游迁移的显示器设置'
+    assert_equal 'scheme-vibrant scale' "$(jq -r '[.matugenScheme, .radiusMode] | join(" ")' "$WORK_DIR/merged.json")" '保留用户已经修改的配色和圆角模式'
     jq '.lockScreenWidgetInstances = [{"id":"invalid"}]' "$WORK_DIR/merged.json" > "$fixture"
     dms_merge_desktop_settings "$PROJECT_DIR" "$fixture" > "$WORK_DIR/merged.json"
     jq -e 'any(.lockScreenWidgetInstances[]; .widgetType == "lockAuth" and .enabled)' "$WORK_DIR/merged.json" >/dev/null

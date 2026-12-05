@@ -25,6 +25,16 @@ dms_merge_desktop_settings() {
             | del(.cornerRadius, .lockScreenShowSystemIcons,
                   .lockScreenShowTime, .lockScreenShowDate, .lockScreenShowPasswordField,
                   .lockScreenShowMediaPlayer, .lockScreenNotificationMode)
+            # DMS exposes these as editable appearance settings.
+            | if ($current.matugenScheme | tostring | startswith("scheme-")) then
+                .matugenScheme = $current.matugenScheme
+              else . end
+            | if ($current.radiusMode == "fixed" or $current.radiusMode == "scale") then
+                .radiusMode = $current.radiusMode
+              else . end
+            | if ($current.fixedRadius | type) == "number" and $current.fixedRadius >= 0 then
+                .fixedRadius = $current.fixedRadius
+              else . end
             | if ($current.lockScreenWidgetInstances | type) == "array"
                  and ($current.lockScreenWidgetInstances | all(.[]; (.id | type) == "string" and (.widgetType | type) == "string"))
                  and ($current.lockScreenWidgetInstances | any(.[]; .widgetType == "lockAuth" and .enabled != false))
