@@ -27,6 +27,10 @@ curl -fLo setup.sh http://47.119.120.17/cachyos/setup.sh && test -s setup.sh && 
 
 根目录的 [setup.sh](setup.sh) 下载并校验完整安装包后启动安装器，显示计划并等待确认；可用 `bash setup.sh --dry-run` 预览安装计划，不需要预装 Niri。需要 `curl`、`tar` 和 `sha256sum`。
 
+如果安装器报错退出，或启动后按下 `Ctrl+C`，`setup.sh` 会保留已校验并解压的安装包。
+把提示里的命令复制到 Bash，即可用原参数重跑安装器，无需重新下载此安装包。
+安装包默认保留在 `/tmp`，系统可能会清理它。重试成功后可手动删除提示中的目录。
+
 国内安装包包含固定版本的 DMS 官方安装器与 niri-sidebar，两者仍校验原有的 SHA-256。系统软件包继续使用本机 CachyOS 软件源；AUR（社区维护的软件构建脚本库）及其上游下载仍需联网，当前入口不提供通用代理。IP 下载入口目前使用 HTTP。
 
 维护者可运行 `bash tools/build-download-bundle.sh /tmp/cachyos-download`，从当前已提交版本生成 `setup.sh`、版本化安装包和 `SHA256SUMS`，再上传至下载站；发布时先上传安装包，最后更新清单。可通过 `CACHYOS_DOWNLOAD_BASE` 指定其他下载站地址。

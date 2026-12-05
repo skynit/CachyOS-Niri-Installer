@@ -74,14 +74,25 @@ site = work / 'site'
 site.mkdir()
 commands = work / 'bin'
 commands.mkdir()
-scratch = work / 'tmp'
+scratch = work / 'tmp with spaces'
 scratch.mkdir()
 marker = work / 'started'
 calls = work / 'calls'
 archive_name = f'source-{"a" * 40}.tar.gz'
 archive = site / archive_name
 with tarfile.open(archive, 'w:gz') as package:
-    content = b'#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$PROBE_MARKER"\nread -r reply\nprintf "%s\\n" "$reply" >> "$PROBE_MARKER"\nexit "${PROBE_INSTALL_EXIT:-0}"\n'
+    content = b'''#!/usr/bin/env bash
+set -e
+scratch="$(mktemp -d)"
+rmdir -- "$scratch"
+printf '%s\\n' "$@" > "$PROBE_MARKER"
+read -r reply
+printf '%s\\n' "$reply" >> "$PROBE_MARKER"
+if [[ ${PROBE_INTERRUPT:-0} == 1 ]]; then
+    kill -INT 0
+fi
+exit "${PROBE_INSTALL_EXIT:-0}"
+'''
     item = tarfile.TarInfo('project/install.sh')
     item.size = len(content)
     package.addfile(item, io.BytesIO(content))
@@ -99,7 +110,7 @@ if os.environ.get('PROBE_CURL_FAIL'):
 shutil.copyfile(pathlib.Path(os.environ['PROBE_SITE']) / url.rsplit('/', 1)[-1], args[args.index('--output') + 1])
 ''')
 curl.chmod(0o755)
-env = dict(os.environ, PATH=f'{commands}:{os.environ["PATH"]}', TMPDIR=str(scratch),
+env = dict(os.environ, PATH=f'{commands}:{os.environ["PATH"]}', TMPDIR=scratch.name,
            CACHYOS_DOWNLOAD_BASE='http://fixture.invalid/niri/', PROBE_SITE=str(site),
            PROBE_MARKER=str(marker), PROBE_CALLS=str(calls))
 checks = 0
@@ -110,20 +121,19 @@ def check(condition, label):
     checks += 1
     print(f'ok - {label}', flush=True)
 
-def launch(**overrides):
+def launch(*, keep_bundle=False, **overrides):
     marker.unlink(missing_ok=True)
     result = subprocess.run(['bash', str(project / 'setup.sh'), '--terminal', 'one two'],
                             input='confirm\n', capture_output=True, text=True,
-                            env=dict(env, **overrides), timeout=10)
-    check(not list(scratch.glob('cachyos-niri-setup.*')), '入口退出后清理临时目录')
+                            cwd=work, env=dict(env, **overrides), timeout=10, start_new_session=True)
+    if not keep_bundle:
+        check(not list(scratch.glob('cachyos-niri-setup.*')), '入口退出后清理临时目录')
     return result
 
 r = launch()
 check(r.returncode == 0 and '正在连接' in r.stdout and '正在启动' in r.stdout, '入口显示进度并启动安装器')
 check(marker.read_text() == '--terminal\none two\nconfirm\n', '保留参数边界和交互式标准输入')
 check(calls.read_text().splitlines() == ['http://fixture.invalid/niri/SHA256SUMS', f'http://fixture.invalid/niri/{archive_name}'], '仅访问指定下载站')
-r = launch(PROBE_INSTALL_EXIT='19')
-check(r.returncode == 19, '保留安装器失败退出码')
 r = launch(PROBE_CURL_FAIL='1')
 check(r.returncode != 0 and not marker.exists(), '下载失败时不启动安装器')
 for invalid in ('', '<html>not found</html>', f'{"0" * 64}  ../../bad.tar.gz\n'):
@@ -134,6 +144,19 @@ for invalid in ('', '<html>not found</html>', f'{"0" * 64}  ../../bad.tar.gz\n')
 archive.write_bytes(original_archive + b'corrupt')
 r = launch()
 check(r.returncode != 0 and '安装包校验失败' in r.stderr and not marker.exists(), '校验失败时停止解压和启动')
+
+archive.write_bytes(original_archive)
+for status, overrides in ((19, {'PROBE_INSTALL_EXIT': '19'}), (130, {'PROBE_INTERRUPT': '1'})):
+    r = launch(keep_bundle=True, **overrides)
+    check(r.returncode == status, f'传回安装器退出状态 {status}')
+    retry = r.stderr.splitlines()[-1].strip() if r.stderr else ''
+    check(bool(retry), f'安装器退出 {status} 时输出可复制的重试命令')
+    marker.unlink()
+    calls_before_retry = calls.read_bytes()
+    r = subprocess.run(['bash', '-c', retry], input='retry\n', capture_output=True, text=True,
+                       cwd=site, env=env, timeout=10)
+    check(r.returncode == 0 and marker.read_text() == '--terminal\none two\nretry\n'
+          and calls.read_bytes() == calls_before_retry, '从其他目录重试时沿用原参数，不重新下载')
 
 fixture = work / 'bundle'
 dms = fixture / 'assets/downloads/dms/v1.6.2/dankinstall-amd64.gz'
